@@ -67,6 +67,24 @@ export default {
       return html(renderTracker(snap, { phone: env.OFFICE_PHONE, updatedAt: snap.updatedAt }));
     }
 
+    // Leasing Pipeline push from the sheet's Apps Script (owner-safe columns only)
+    if (path === '/ingest/leasing') {
+      if (request.method !== 'POST') return json({ error: 'POST only' }, 405);
+      const key = (env.ADMIN_KEY || '').trim();
+      if (!key || !timingSafeEqual((request.headers.get('x-ingest-key') || '').trim(), key)) return json({ error: 'unauthorized' }, 401);
+      let body;
+      try { body = await request.json(); } catch { return json({ error: 'bad json' }, 400); }
+      const allowed = ['section', 'address', 'unit', 'photosOrdered', 'listingPosted', 'showings', 'daysOnMarket', 'submittedToUnderwriting', 'result', 'resultDate', 'moveInComplete'];
+      const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 2000).map((r) => Object.fromEntries(allowed.map((k) => [k, String((r && r[k]) ?? '').slice(0, 120)])));
+      const prev = await env.TRACKER.get('leasing', 'json');
+      const changed = !prev || JSON.stringify(prev.rows) !== JSON.stringify(rows);
+      const doc = { rows, receivedAt: new Date().toISOString() };
+      // Only rewrite the rows when they change; otherwise refresh the timestamp at most hourly.
+      if (changed || !prev || Date.now() - new Date(prev.receivedAt) > 3600e3) await env.TRACKER.put('leasing', JSON.stringify(doc));
+      if (changed) ctx.waitUntil(runSync(env));
+      return json({ ok: true, rows: rows.length, changed });
+    }
+
     // Admin
     if (path === '/admin' || path.startsWith('/admin/')) {
       if (!(env.ADMIN_KEY || '').trim()) return html(renderMessage('Admin password not set', 'Add a secret named ADMIN_KEY in the Worker\'s Settings, under Variables and Secrets, then reload this page.'), 503);

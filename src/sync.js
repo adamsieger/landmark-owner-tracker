@@ -54,6 +54,8 @@ export async function runSync(env, { baseUrl } = {}) {
   const cards = (await kv.get('cards', 'json')) || {};
   const hashes = (await kv.get('hashes', 'json')) || {};
   const turnHist = (await kv.get('turnhist', 'json')) || {};
+  const leasingDoc = (await kv.get('leasing', 'json')) || null;
+  const leasing = leasingDoc ? leasingDoc.rows : null;
   let cardsChanged = false;
   let histChanged = false;
 
@@ -92,7 +94,7 @@ export async function runSync(env, { baseUrl } = {}) {
 
     let model;
     try {
-      model = buildProperty({ ob, card, turn, move, histFor: (tid) => turnHist[tid] || {}, now });
+      model = buildProperty({ ob, card, turn, move, leasing, histFor: (tid) => turnHist[tid] || {}, now });
     } catch (e) {
       errors.push(`${cardTitle(card).slice(0, 40)}: ${e.message}`);
       continue;
@@ -148,7 +150,9 @@ export async function runSync(env, { baseUrl } = {}) {
   if (histChanged) writes.push(kv.put('turnhist', JSON.stringify(turnHist)));
   const indexBody = JSON.stringify(index);
   if ((await kv.get('index')) !== indexBody) writes.push(kv.put('index', indexBody));
-  const status = { at: now.toISOString(), count: index.length, ms: Date.now() - started, errors, writebacks, tasks: ob.hasTasks };
+  if (!leasingDoc) errors.push('Leasing Pipeline: no data received yet (set up the Apps Script in the sheet).');
+  else if (now - new Date(leasingDoc.receivedAt) > 2 * 3600e3) errors.push(`Leasing Pipeline: last update ${leasingDoc.receivedAt}, over 2 hours ago.`);
+  const status = { at: now.toISOString(), count: index.length, ms: Date.now() - started, errors, writebacks, tasks: ob.hasTasks, leasingAt: leasingDoc ? leasingDoc.receivedAt : null };
   writes.push(kv.put('status', JSON.stringify(status)));
   await Promise.all(writes);
   return status;

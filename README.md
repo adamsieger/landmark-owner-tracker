@@ -32,7 +32,7 @@ Only whitelisted facts: first name, street address, milestone status and dates, 
 | Housing authority notified (Section 8) | Onboarding stage past Section 8 |
 | Fully onboarded | Onboarding: Occupied Onboarding Completed, or Owner Check-ins / Completed |
 | Turn: scope approved, make-ready | Turnovers stage (Pending Approval and Pending Funds are owner actions) |
-| Listed for rent | Turnovers: Listed Date |
+| Listing prep, listed, showings, days on market, underwriting, approval | Leasing Pipeline sheet (pushed by apps-script/LeasingPipelineSync.gs) |
 | Tenant approved, lease signed, moved in | Move-Ins card at the same address; move-in date |
 
 Test locally without Aptly: `npm test` renders sample scenarios to `test/out-*.html`.

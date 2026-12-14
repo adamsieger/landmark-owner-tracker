@@ -63,6 +63,7 @@ h1{margin:6px 0 0;font-size:26px;line-height:1.25}
 .unit .rail{width:24px} .unit .dot{width:24px;height:24px} .unit .dot.current i{width:8px;height:8px}
 .unit .body{padding-bottom:16px} .unit .body .l{font-size:15px;padding-top:2px}
 .unit .step.current .l{color:var(--blue);font-weight:700}
+.stats{display:grid;gap:8px;margin:0 0 14px}.stats>div{background:var(--bg);border-radius:10px;padding:10px}.stats p{margin:0}.stats .v{font-size:20px;color:var(--navy)}.stats .k{font-size:12px;color:var(--muted)}
 .note{margin:0 0 14px;font-size:13px;color:var(--muted)}
 .contact{margin:16px 24px 0;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
 .who{display:flex;align-items:center;gap:12px}
@@ -120,7 +121,8 @@ ${m.units.map((u) => {
     lastPhase = s.phase;
     return head + unitRow(s, i === u.steps.length - 1);
   }).join('');
-  return `<div class="unit"><div class="head"><div><p class="nm">${esc(u.name)}</p><p class="hl">${esc(u.headline)}</p></div><span class="badge${u.ask ? ' owner' : ''}">${esc(u.badge)}</span></div>${rows}</div>`;
+  const stats = (u.stats || []).length ? `<div class="stats" style="grid-template-columns:repeat(${u.stats.length},minmax(0,1fr))">${u.stats.map((x) => `<div><p class="v serif">${esc(x.value)}</p><p class="k">${esc(x.label)}</p></div>`).join('')}</div>` : '';
+  return `<div class="unit"><div class="head"><div><p class="nm">${esc(u.name)}</p><p class="hl">${esc(u.headline)}</p></div><span class="badge${u.ask ? ' owner' : ''}">${esc(u.badge)}</span></div>${stats}${rows}</div>`;
 }).join('')}</div>`
     : '';
   const c = m.contact;
@@ -151,7 +153,7 @@ export function renderAdmin({ index, status, base }) {
   return page('Owner tracker admin', `<div style="max-width:1100px;margin:0 auto;padding:24px;font-family:Lato,Arial,sans-serif">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap"><h1 class="serif" style="margin:0;color:#0E1A2B;font-size:24px">Owner tracker admin</h1>
 <form method="post" action="/admin/sync"><button style="height:40px;padding:0 16px;border-radius:8px;border:0;background:#0B65A6;color:#fff;font-weight:700;cursor:pointer">Sync now</button></form></div>
-<p style="color:#5A6270">Last sync: ${status ? esc(new Date(status.at).toLocaleString('en-US', { timeZone: 'America/Chicago' })) : 'never'}${status ? ` · ${status.count} trackers · ${status.ms} ms` : ''} · <a href="/admin/debug">Board mapping check</a></p>${errs}
+<p style="color:#5A6270">Last sync: ${status ? esc(new Date(status.at).toLocaleString('en-US', { timeZone: 'America/Chicago' })) : 'never'}${status ? ` · ${status.count} trackers · ${status.ms} ms · Leasing Pipeline ${status.leasingAt ? esc(new Date(status.leasingAt).toLocaleString('en-US', { timeZone: 'America/Chicago' })) : 'not connected'}` : ''} · <a href="/admin/debug">Board mapping check</a></p>${errs}
 <div style="overflow-x:auto;background:#fff;border:1px solid #E3E7ED;border-radius:12px"><table style="border-collapse:collapse;width:100%;font-size:14px">
 <thead><tr style="text-align:left;background:#F4F6F9">${['Property', 'Aptly stage', 'Onboarding', 'Units', 'Needs owner', 'OR', ''].map((h) => `<th style="padding:10px 12px">${h}</th>`).join('')}</tr></thead>
 <tbody>${rows.replace(/<td>/g, '<td style="padding:10px 12px;border-top:1px solid #E3E7ED">') || '<tr><td style="padding:16px">No trackers yet. Run a sync.</td></tr>'}</tbody></table></div></div>`);

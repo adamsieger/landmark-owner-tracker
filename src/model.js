@@ -38,7 +38,7 @@ export function turnState(stage) {
   return { step: 'scope', text: '' };
 }
 
-export function buildProperty({ ob, card, turn, move, histFor, now = new Date() }) {
+export function buildProperty({ ob, card, turn, move, leasing, histFor, now = new Date() }) {
   const stage = ob.stage(card);
   const si = obIndex(stage);
   const at = (name) => si >= 0 && si >= obIndex(name);
@@ -156,9 +156,9 @@ export function buildProperty({ ob, card, turn, move, histFor, now = new Date() 
     });
     const since = mgmtStart ? new Date(mgmtStart.getTime() - 21 * 864e5) : null;
     const single = !(units > 1);
-    for (const tc of recent) unitTracks.push(buildUnit({ tc, turn, move, key, histFor, now, rentReady, since, single }));
+    for (const tc of recent) unitTracks.push(buildUnit({ tc, turn, move, leasing, key, histFor, now, rentReady, since, single }));
     if (!unitTracks.length) {
-      unitTracks.push(buildUnit({ tc: null, turn, move, key, histFor, now, rentReady, since, single, label: vacantUnitsText, walkDone: steps.find((s) => s.key === 'walkthrough').done }));
+      unitTracks.push(buildUnit({ tc: null, turn, move, leasing, key, histFor, now, rentReady, since, single, label: vacantUnitsText, walkDone: steps.find((s) => s.key === 'walkthrough').done }));
     }
   }
   for (const u of unitTracks) if (u.ask) asks.push(u.ask);
@@ -220,19 +220,56 @@ function unitNameFrom(title, single) {
   return single ? 'Your unit' : 'Vacant unit';
 }
 
-function buildUnit({ tc, turn, move, key, histFor, now, rentReady, since, single, label, walkDone }) {
+// Leasing Pipeline dates come as "10/16" or "12/8/2026"; pick the year that keeps them near today.
+export function pipeDate(v, now) {
+  const t = String(v || '').trim();
+  const m = t.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+  if (!m) return null;
+  let y = m[3] ? +m[3] : now.getUTCFullYear();
+  if (y < 100) y += 2000;
+  let d = new Date(Date.UTC(y, +m[1] - 1, +m[2], 12));
+  if (!m[3] && d - now > 60 * 864e5) d = new Date(Date.UTC(y - 1, +m[1] - 1, +m[2], 12));
+  else if (!m[3] && now - d > 300 * 864e5) d = new Date(Date.UTC(y + 1, +m[1] - 1, +m[2], 12));
+  return isNaN(d) ? null : d;
+}
+
+const unitNorm = (u) => String(u || '').toLowerCase().replace(/\b(unit|apt|apartment|suite|ste)\b/g, '').replace(/[^a-z0-9]/g, '');
+
+function findPipelineRow(leasing, key, unitLabel, single) {
+  if (!Array.isArray(leasing)) return null;
+  const rows = leasing.filter((r) => addressKey(r.address) === key);
+  if (!rows.length) return null;
+  const want = unitNorm(unitLabel);
+  const exact = rows.find((r) => want && unitNorm(r.unit) === want);
+  if (exact) return exact;
+  if (rows.length === 1 && (single || !want || !unitNorm(rows[0].unit))) return rows[0];
+  return null;
+}
+
+function buildUnit({ tc, turn, move, leasing, key, histFor, now, rentReady, since, single, label, walkDone }) {
   const pretty = tc ? unitNameFrom(cardTitle(tc), single)
     : (label && !/^(all|yes|none|n\/?a|\d+)$/i.test(label.trim()) ? (/^unit\b/i.test(label) ? label : `Unit ${label}`) : (single ? 'Your unit' : 'Vacant units'));
-  const hist = tc ? { ...turn.history(tc), ...mergeEarliest(histFor(cardId(tc)), turn.history(tc)) } : {};
+  const hist = tc ? mergeEarliest(histFor(cardId(tc)), turn.history(tc)) : {};
   const stage = tc ? turn.stage(tc) : '';
   const st = tc ? turnState(stage) : null;
-  const hasTurn = !!tc && !(rentReady && !tc);
 
-  const listedDate = tc ? turn.date(tc, 'Listed Date') : null;
   const alreadyRented = tc ? isYes(turn.get(tc, 'Already Rented?')) : false;
   const moveInDateT = tc ? turn.date(tc, 'New Tenants Move In Date') : null;
 
-  // Move-Ins board: a card at this address (and unit, when we can tell) means an approved applicant.
+  // Leasing Pipeline row for this unit (photos, listing, showings, underwriting).
+  const lp = findPipelineRow(leasing, key, pretty.replace(/^unit\s*/i, '').replace(/^your unit$|^vacant units?$/i, ''), single);
+  const photosText = lp ? String(lp.photosOrdered || '').trim() : '';
+  const photosOrdered = !!photosText && !/^(no|n\/?a|-|tbd)$/i.test(photosText);
+  const listedDate = lp ? pipeDate(lp.listingPosted, now) : null;
+  const uwDate = lp ? pipeDate(lp.submittedToUnderwriting, now) : null;
+  const result = lp ? String(lp.result || '').trim() : '';
+  const lpApproved = /approv/i.test(result);
+  const lpDenied = /deni|declin/i.test(result);
+  const lpMovedIn = lp ? !!pipeDate(lp.moveInComplete, now) && pipeDate(lp.moveInComplete, now) <= now : false;
+  const showings = lp && /^\d+$/.test(String(lp.showings || '').trim()) ? +lp.showings : null;
+  const dom = lp && /^\d+$/.test(String(lp.daysOnMarket || '').trim()) ? +lp.daysOnMarket : (listedDate ? Math.max(0, Math.round((now - listedDate) / 864e5)) : null);
+
+  // Move-Ins board: lease signed and move-in.
   let mv = null;
   if (move) {
     const uk = unitKey(cardTitle(tc || {})) || unitKey(pretty);
@@ -248,11 +285,11 @@ function buildUnit({ tc, turn, move, key, histFor, now, rentReady, since, single
   }
   const leaseSigned = mv ? (isYes(move.get(mv, 'Has the lease agreement been signed?')) || /tenant moved in/i.test(move.stage(mv))) : false;
   const moveInDate = (mv && (move.date(mv, 'Move-in Date') || move.date(mv, 'Move in date'))) || moveInDateT;
-  const movedIn = !!(mv && /tenant moved in/i.test(move.stage(mv))) || !!(moveInDate && moveInDate <= now && (leaseSigned || alreadyRented));
-  const approved = !!mv || alreadyRented || leaseSigned;
-  const rentReadyNow = rentReady || (st && st.step === 'leasing');
-  // Listed Date isn't filled on the board yet, so a rent-ready unit counts as on the market.
-  const listed = !!listedDate || approved || rentReadyNow;
+  const movedIn = lpMovedIn || !!(mv && /tenant moved in/i.test(move.stage(mv))) || !!(moveInDate && moveInDate <= now && (leaseSigned || alreadyRented));
+  const approved = lpApproved || !!mv || alreadyRented || leaseSigned || movedIn;
+  const inReview = !approved && !!uwDate && !lpDenied;
+  const listed = !!listedDate || approved || inReview;
+  const prepped = listed || photosOrdered;
 
   const steps = [];
   if (tc && !rentReady) {
@@ -262,8 +299,10 @@ function buildUnit({ tc, turn, move, key, histFor, now, rentReady, since, single
     steps.push({ phase: 'Turn', label: 'Scope approved', done: scopeDone, sub: scopeDone ? (approvedAt ? `Approved ${fmt(approvedAt)}` : 'Approved') : st.text || 'We price the work needed to rent it' });
     steps.push({ phase: 'Turn', label: 'Make-ready work', done: st.step === 'leasing', sub: st.step === 'leasing' ? (readyAt ? `Rent ready ${fmt(readyAt)}` : 'Rent ready') : st.step === 'work' ? st.text : 'Repairs, paint and cleaning, with photos' });
   }
-  steps.push({ phase: 'Leasing', label: 'Listed for rent', done: listed, sub: listedDate ? `Listed ${fmt(listedDate)}` : listed ? 'On the market' : 'Live on Zillow, Apartments.com and our site' });
-  steps.push({ phase: 'Leasing', label: 'Tenant approved', done: approved, sub: approved ? 'Applicant screened and approved' : 'Screening applicants' });
+  steps.push({ phase: 'Leasing', label: 'Listing prep', done: prepped, sub: prepped ? 'Photos ordered' : 'Professional photos and listing details' });
+  steps.push({ phase: 'Leasing', label: 'Listed for rent', done: listed, sub: listedDate ? `Listed ${fmt(listedDate)}` : listed ? 'Listed' : 'Live on Zillow, Apartments.com and our site' });
+  steps.push({ phase: 'Leasing', label: 'Application in review', done: approved, sub: approved ? 'Applicant screened' : inReview ? `Submitted ${fmt(uwDate)}` : lpDenied ? 'Last applicant didn’t qualify; still showing' : 'Screening applicants' });
+  steps.push({ phase: 'Leasing', label: 'Tenant approved', done: approved, sub: approved ? (lpApproved && lp.resultDate && pipeDate(lp.resultDate, now) ? `Approved ${fmt(pipeDate(lp.resultDate, now))}` : 'Approved') : 'Income, credit and rental history checked' });
   steps.push({ phase: 'Leasing', label: 'Lease signed', done: leaseSigned || movedIn, sub: leaseSigned || movedIn ? (moveInDate ? `Move-in ${fmt(moveInDate)}` : 'Signed') : 'Move-in date set at signing' });
   steps.push({ phase: 'Leasing', label: 'Tenant moved in', done: movedIn, sub: movedIn ? 'Rent begins on your owner statement' : 'Keys handed over, rent begins' });
 
@@ -273,23 +312,37 @@ function buildUnit({ tc, turn, move, key, histFor, now, rentReady, since, single
     else if (!currentSet) { s.status = 'current'; currentSet = true; }
     else s.status = 'upcoming';
   }
+  // "Application in review" only shows as current while an application is actually in underwriting.
+  const cur = steps.find((s) => s.status === 'current');
+  if (cur && cur.label === 'Application in review' && !inReview) {
+    cur.status = 'upcoming';
+    const listedStep = steps.find((s) => s.label === 'Listed for rent');
+    listedStep.status = 'current';
+    listedStep.sub = listedDate ? `Listed ${fmt(listedDate)} · showing` : 'On the market and showing';
+  }
   const curStep = steps.find((s) => s.status === 'current');
-  const started = !!tc || rentReady || !!walkDone;
+  const started = !!tc || rentReady || !!walkDone || !!lp;
   let headline = 'Starts after the walkthrough';
   let badge = 'Vacant';
   if (started && curStep) {
     badge = curStep.phase;
     headline = curStep.phase === 'Turn' ? (st && st.paused ? 'Turn paused' : st && st.ask ? 'Waiting on you' : 'Getting the unit rent ready') :
-      curStep.label === 'Listed for rent' ? (rentReadyNow ? 'Getting the listing ready' : 'Getting the listing ready') :
-      curStep.label === 'Tenant approved' ? 'On the market' :
-      curStep.label === 'Lease signed' ? 'Applicant approved, lease out for signature' : 'Move-in scheduled';
+      curStep.label === 'Listing prep' ? 'Preparing the listing' :
+      curStep.label === 'Listed for rent' ? (listed ? 'On the market and showing' : 'Listing going live soon') :
+      curStep.label === 'Application in review' ? 'Reviewing an application' :
+      curStep.label === 'Lease signed' ? 'Approved, lease out for signature' : 'Move-in scheduled';
   }
   if (movedIn) { headline = 'Occupied'; badge = 'Occupied'; }
   const ask = st && st.ask && !movedIn ? st.ask.replace('{unit}', pretty) : null;
   if (ask) badge = 'Needs you';
 
+  const stats = listed && !approved && !movedIn ? [
+    dom != null ? { value: String(dom), label: dom === 1 ? 'Day listed' : 'Days listed' } : null,
+    showings != null ? { value: String(showings), label: showings === 1 ? 'Showing' : 'Showings' } : null,
+  ].filter(Boolean) : [];
+
   return {
-    name: pretty, steps, headline, badge, ask, started, movedIn, hasTurn: steps.some((s) => s.phase === 'Turn'),
+    name: pretty, steps, headline, badge, ask, started, movedIn, stats, hasTurn: steps.some((s) => s.phase === 'Turn'),
     phase: curStep ? curStep.phase : 'Leasing', hist,
   };
 }

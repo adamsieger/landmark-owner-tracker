@@ -33,12 +33,13 @@ const scenarios = {
   },
 };
 
+const leasing = [{ section: 'Active Listings', address: '1415 W Lunt Ave', unit: '212', photosOrdered: 'In Drive', listingPosted: '12/5', showings: '14', daysOnMarket: '9', submittedToUnderwriting: '', result: '', resultDate: '', moveInComplete: '' }];
 const hist = { t1: { 'Pending Approval': '2026-11-20T15:00:00Z', 'Pending Funds': '2026-12-06T15:00:00Z' }, t3: { 'Cleaning': '2026-11-01T15:00:00Z', 'Done': '2026-11-28T15:00:00Z' } };
 for (const [name, s] of Object.entries(scenarios)) {
   const ob = new Board(obSchema, [s.ob], []);
   const turn = new Board(turnSchema, s.turns);
   const move = new Board(moveSchema, s.moves);
-  const m = buildProperty({ ob, card: s.ob, turn, move, histFor: (id) => hist[id] || {}, now: new Date('2026-12-14T18:00:00Z') });
+  const m = buildProperty({ ob, card: s.ob, turn, move, leasing, histFor: (id) => hist[id] || {}, now: new Date('2026-12-14T18:00:00Z') });
   writeFileSync(new URL(`./out-${name}.html`, import.meta.url), renderTracker(m, { phone: '312-313-8553', updatedAt: '2026-12-14T18:00:00Z' }).replace('/logo.png', '../public/logo.png'));
   console.log(name, '|', m.headline, '|', m.steps.map((x) => `${x.key}:${x.status}`).join(' '), '|', m.units.map((u) => `${u.name} ${u.badge}: ${u.steps.map((x) => x.status[0]).join('')}`).join('; '), '| asks', m.asks.length, '| phases', m.phases.map((p) => p.name + ':' + p.state).join(','), '| OR', m.contact && m.contact.name);
 }
