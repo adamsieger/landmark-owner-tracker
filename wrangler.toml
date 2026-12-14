@@ -1,0 +1,33 @@
+name = "landmark-owner-tracker"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+# Landmark logo and other static files
+[assets]
+directory = "./public"
+
+# Sync from Aptly every 15 minutes
+[triggers]
+crons = ["*/15 * * * *"]
+
+# Storage for tracker links and status snapshots.
+# Create a KV namespace named "owner-tracker" in Cloudflare and paste its ID here.
+[[kv_namespaces]]
+binding = "TRACKER"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[vars]
+ONBOARDING_BOARD = "vPDTtqzWcR28j6SsT"
+TURNOVERS_BOARD = "tqaGBwnmH95QqejJF"
+MOVEINS_BOARD = "Jz6QS2rq7eFCcDoHA"
+# Public address of the tracker, used for the "Tracker Link" written back to Aptly.
+# Leave empty until it is known; the admin page fills it in on first visit.
+PUBLIC_BASE_URL = ""
+# Write "Tracker Token" and "Tracker Link" back onto Onboarding cards.
+WRITE_BACK = "true"
+OFFICE_PHONE = "312-313-8553"
+
+# Secrets (set in Cloudflare > Worker > Settings > Variables and Secrets, never in this file):
+#   APTLY_KEY  - Aptly API key dedicated to the tracker
+#   ADMIN_KEY  - long random password for the /admin page

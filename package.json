@@ -1,0 +1,1 @@
+{"name":"landmark-owner-tracker","private":true,"type":"module","scripts":{"test":"node test/sample.mjs","deploy":"wrangler deploy"},"devDependencies":{"wrangler":"^4"}}
