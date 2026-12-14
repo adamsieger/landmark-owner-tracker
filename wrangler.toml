@@ -23,7 +23,7 @@ TURNOVERS_BOARD = "tqaGBwnmH95QqejJF"
 MOVEINS_BOARD = "Jz6QS2rq7eFCcDoHA"
 # Public address of the tracker, used for the "Tracker Link" written back to Aptly.
 # Leave empty until it is known; the admin page fills it in on first visit.
-PUBLIC_BASE_URL = ""
+PUBLIC_BASE_URL = "https://landmark-owner-tracker.holy-silence-f8d8.workers.dev"
 # Write "Tracker Token" and "Tracker Link" back onto Onboarding cards.
 WRITE_BACK = "true"
 OFFICE_PHONE = "312-313-8553"
