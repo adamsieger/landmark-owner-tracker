@@ -147,18 +147,19 @@ ${m.units.map((u) => {
 }).join('')}</div>`
     : '';
   const c = m.contact;
-  // Extension is looked up at render time so a change applies without waiting for a sync.
-  const ext = c ? ((OR_CONTACTS.find((o) => o.name === c.name) || {}).ext || '') : '';
-  const digits = phone.replace(/[^0-9+]/g, '');
-  const pretty = phone.replace(/^(\d{3})-(\d{3})-(\d{4})$/, '($1) $2-$3');
+  // Direct line is looked up at render time so a change applies without waiting for a sync.
+  const direct = c ? ((OR_CONTACTS.find((o) => o.name === c.name) || {}).phone || '') : '';
+  const fmtPhone = (p) => p.replace(/^(\d{3})-(\d{3})-(\d{4})$/, '($1) $2-$3');
+  const dial = (p) => p.replace(/[^0-9+]/g, '');
   const who = c ? c.name : 'our owner relations team';
+  const mainNum = direct || phone;
   const callDialog = `<dialog id="call" aria-labelledby="callh"><form method="dialog" class="dlg">
 <p id="callh" class="serif dh">Call ${esc(who)}</p>
-<p class="dk">Call our office</p><p class="num">${esc(pretty)}</p>
-${ext ? `<p class="dk">Then dial extension</p><p class="num">${esc(ext)}</p>` : `<p class="dn">Ask for ${esc(who)} when you call.</p>`}
-<a class="btn solid" href="tel:${esc(digits)}${ext ? `,${esc(ext)}` : ''}">${PHONE}Call from this phone</a>
+<p class="dk">${direct ? `${esc(c.name)}’s direct line` : 'Call our office'}</p><p class="num">${esc(fmtPhone(mainNum))}</p>
+${direct ? `<p class="dk" style="margin-top:12px">Or our main office</p><p class="dn" style="margin:0">${esc(fmtPhone(phone))}</p>` : `<p class="dn">Ask for ${esc(who)} when you call.</p>`}
+<a class="btn solid" href="tel:${esc(dial(mainNum))}">${PHONE}Call from this phone</a>
 <button class="btn" value="close">Close</button></form></dialog>`;
-  const contact = `<div class="contact"><div class="who"><div class="av serif">${esc((c ? c.name : 'L')[0])}</div><div><p class="nm">${esc(c ? c.name : 'Landmark Owner Relations')}</p><p class="rl">Your owner relations manager${ext ? ` · Ext. ${esc(ext)}` : ''}</p></div></div>
+  const contact = `<div class="contact"><div class="who"><div class="av serif">${esc((c ? c.name : 'L')[0])}</div><div><p class="nm">${esc(c ? c.name : 'Landmark Owner Relations')}</p><p class="rl">Your owner relations manager${direct ? ` · ${esc(fmtPhone(direct))}` : ''}</p></div></div>
 <div class="btns${c ? '' : ' one'}"><button type="button" class="btn" onclick="document.getElementById('call').showModal()">${PHONE}Call</button>${c ? `<a class="btn" href="mailto:${esc(c.email)}">${MAIL}Email</a>` : ''}</div></div>${callDialog}`;
   const updated = updatedAt ? new Date(updatedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) : '';
   return page('Your Landmark onboarding', `<div class="wrap">
