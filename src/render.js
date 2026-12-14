@@ -29,6 +29,9 @@ h1{margin:6px 0 0;font-size:26px;line-height:1.25}
 .ask svg{flex-shrink:0;margin-top:1px}
 .ask p{margin:0;color:#6B3A00;font-size:14px;line-height:1.5}
 .ask .t{font-size:15px;font-weight:700;margin-bottom:2px}
+.askitem{margin-top:4px}.askitem+.askitem{margin-top:12px;padding-top:12px;border-top:1px solid var(--amberline)}
+.act{margin-top:10px;height:44px;border-radius:10px;border:1.5px solid var(--amber);color:var(--amber);background:#fff;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:700}
+.act.solid{background:var(--blue);border-color:var(--blue);color:#fff}
 .ask ul{margin:4px 0 0;padding-left:18px;color:#6B3A00;font-size:14px;line-height:1.5}
 .section{padding:24px 24px 4px}
 .sechead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:16px}
@@ -85,13 +88,13 @@ ${robots ? '<meta name="robots" content="noindex,nofollow">' : ''}<meta name="re
 <link rel="icon" href="/logo.png"><style>${CSS}</style></head><body>${body}</body></html>`;
 }
 
-function stepRow(s, isLast) {
+function stepRow(s, isLast, actionLink = () => '') {
   const owner = s.ownerAction && s.status === 'current';
   const dot = s.status === 'done' ? `<div class="dot done">${CHECK}</div>` : s.status === 'current' ? `<div class="dot current${owner ? ' owner' : ''}"><i></i></div>` : '<div class="dot upcoming"></div>';
   const line = isLast ? '' : `<div class="line${s.status === 'done' ? ' done' : ''}"></div>`;
   let body;
   if (s.status === 'current') {
-    body = `<div class="card${owner ? ' owner' : ''}"><div class="top"><p class="l">${esc(s.label)}</p><span class="badge${owner ? ' owner' : ''}">${owner ? 'Needs you' : 'In progress'}</span></div><p class="d">${esc(s.detail)}</p></div>`;
+    body = `<div class="card${owner ? ' owner' : ''}"><div class="top"><p class="l">${esc(s.label)}</p><span class="badge${owner ? ' owner' : ''}">${owner ? 'Needs you' : 'In progress'}</span></div><p class="d">${esc(s.detail)}</p>${owner ? actionLink(s.action, s.subject).replace('class="act"', 'class="act solid"') : ''}</div>`;
   } else {
     body = `<p class="l">${esc(s.label)}</p><p class="s">${esc(s.status === 'done' ? s.doneText : s.upcomingText)}</p>`;
   }
@@ -104,13 +107,21 @@ function unitRow(s, isLast) {
   return `<div class="step ${s.status}"><div class="rail">${dot}${line}</div><div class="body"><p class="l">${esc(s.label)}</p><p class="s">${esc(s.sub)}</p></div></div>`;
 }
 
-export function renderTracker(m, { phone, updatedAt }) {
+export function renderTracker(m, { phone, updatedAt, portalUrl }) {
   const done = m.steps.filter((s) => s.status === 'done').length;
   const phases = m.phases.map((p) => `<div class="phase ${p.state}"><div class="bar"></div><p>${esc(p.name)}</p></div>`).join('');
-  const asks = m.asks.length
-    ? `<div class="ask">${ALERT}<div><p class="t">${m.asks.length === 1 ? 'We need one thing from you' : `We need ${m.asks.length} things from you`}</p>${m.asks.length === 1 ? `<p>${esc(m.asks[0])}</p>` : `<ul>${m.asks.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>`}</div></div>`
+  const PORTAL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+  const c0 = m.contact;
+  const actionLink = (action, subject) => {
+    if (action === 'portal' && portalUrl) return `<a class="act" href="${esc(portalUrl)}" target="_blank" rel="noopener">${PORTAL}Open owner portal</a>`;
+    if (action === 'email' && c0) return `<a class="act" href="mailto:${esc(c0.email)}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}">${MAIL}Email ${esc(c0.name)}</a>`;
+    return '';
+  };
+  const askList = m.asks.map((a) => (typeof a === 'string' ? { text: a } : a));
+  const asks = askList.length
+    ? `<div class="ask">${ALERT}<div style="flex:1;min-width:0"><p class="t">${askList.length === 1 ? 'We need one thing from you' : `We need ${askList.length} things from you`}</p>${askList.map((a) => `<div class="askitem"><p>${esc(a.text)}</p>${actionLink(a.action, a.subject)}</div>`).join('')}</div></div>`
     : '';
-  const steps = m.steps.map((s, i) => stepRow(s, i === m.steps.length - 1)).join('');
+  const steps = m.steps.map((s, i) => stepRow(s, i === m.steps.length - 1, actionLink)).join('');
   const units = m.units.length
     ? `<div class="section"><div class="sechead"><h2>Your ${m.units.length > 1 ? 'Vacant Units' : 'Vacant Unit'}</h2></div>
 ${m.occupied ? '<p class="note">Your occupied units are covered in onboarding above.</p>' : ''}

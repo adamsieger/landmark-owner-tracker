@@ -27,6 +27,8 @@ PUBLIC_BASE_URL = "https://landmark-owner-tracker.holy-silence-f8d8.workers.dev"
 # Write "Tracker Token" and "Tracker Link" back onto Onboarding cards.
 WRITE_BACK = "true"
 OFFICE_PHONE = "312-313-8553"
+# AppFolio owner portal sign-in page for "Open owner portal" buttons
+OWNER_PORTAL_URL = "https://www.appfolio.com/login-owner"
 
 # Secrets (set in Cloudflare > Worker > Settings > Variables and Secrets, never in this file):
 #   APTLY_KEY  - Aptly API key dedicated to the tracker

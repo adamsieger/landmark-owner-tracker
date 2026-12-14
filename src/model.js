@@ -28,8 +28,8 @@ export function obStageIncluded(stage) {
 export function turnState(stage) {
   const s = n(stage);
   if (['pending sow', 'pending quotes'].includes(s)) return { step: 'scope', text: 'We are preparing the scope of work and pricing.' };
-  if (s === 'pending approval') return { step: 'scope', ask: 'Approve the scope of work for {unit} so we can get started. Reply to the estimate email from your owner relations manager.', text: 'The scope of work and estimate are with you for approval.' };
-  if (s === 'pending funds') return { step: 'work', ask: 'Fund the approved work for {unit} so we can schedule it.', text: 'Scope approved. Work is scheduled as soon as funds arrive.' };
+  if (s === 'pending approval') return { step: 'scope', ask: 'Approve the scope of work for {unit} so we can get started. Reply to the estimate email from your owner relations manager.', action: 'email', subject: 'Scope approval for {unit}', text: 'The scope of work and estimate are with you for approval.' };
+  if (s === 'pending funds') return { step: 'work', ask: 'Fund the approved work for {unit} through your owner portal so we can schedule it.', action: 'portal', text: 'Scope approved. Work is scheduled as soon as funds arrive.' };
   if (s === 'hold') return { step: 'work', paused: true, text: 'Work is paused for now. Your owner relations manager will reach out.' };
   if (s === 'owner turn') return { step: 'work', text: 'Your contractor is completing the work.' };
   if (['in progress in house', 'in progress 3rd party', 'cleaning', 'trash out', 'walkthrough'].includes(s)) return { step: 'work', text: 'Repairs, paint and cleaning are underway.' };
@@ -93,8 +93,9 @@ export function buildProperty({ ob, card, turn, move, leasing, histFor, now = ne
     done: isYes(reservesVal) || reservesTask === true || (!toText(reservesVal) && late),
     doneText: 'Received, thank you',
     upcomingText: 'Kept on hand for small repairs',
-    detail: 'Please fund your property reserve. It lets us handle small repairs without waiting.',
-    ask: 'Fund your property reserve so we can handle small repairs without delay. Your welcome email has the details.',
+    detail: 'Please fund your property reserve through your owner portal. It lets us handle small repairs without waiting.',
+    ask: 'Fund your property reserve through your owner portal so we can handle small repairs without delay.',
+    action: 'portal',
     headline: 'Waiting on your property reserve',
   });
   steps.push({
@@ -103,7 +104,8 @@ export function buildProperty({ ob, card, turn, move, leasing, histFor, now = ne
     doneText: coiDate ? `Received ${fmt(coiDate)}` : 'Landmark is listed on your policy',
     upcomingText: 'Landmark added to your policy',
     detail: 'Ask your insurance agent for a certificate that lists Landmark as additionally insured, then send it to us.',
-    ask: 'Ask your insurance agent for a certificate listing Landmark as additionally insured, and send it to us.',
+    ask: 'Ask your insurance agent for a certificate listing Landmark as additionally insured, then email it to us.',
+    action: 'email', subject: 'Insurance certificate for {address}',
     headline: 'Waiting on your insurance certificate',
   });
   steps.push({
@@ -145,7 +147,7 @@ export function buildProperty({ ob, card, turn, move, leasing, histFor, now = ne
     else s.status = 'upcoming';
   }
   const onboardingDone = steps.every((s) => s.done);
-  const asks = steps.filter((s) => s.ownerAction && !s.done).map((s) => s.ask);
+  const asks = steps.filter((s) => s.ownerAction && !s.done).map((s) => ({ text: s.ask, action: s.action || null, subject: (s.subject || '').replace('{address}', street) }));
 
   // Units: vacant units follow the Turnovers board, then leasing / Move-Ins.
   const key = addressKey(propAddr);
@@ -164,7 +166,7 @@ export function buildProperty({ ob, card, turn, move, leasing, histFor, now = ne
       unitTracks.push(buildUnit({ tc: null, turn, move, leasing, key, histFor, now, rentReady, since, single, label: vacantUnitsText, walkDone: steps.find((s) => s.key === 'walkthrough').done }));
     }
   }
-  for (const u of unitTracks) if (u.ask) asks.push(u.ask);
+  for (const u of unitTracks) if (u.ask) asks.push({ text: u.ask, action: u.askAction || null, subject: (u.askSubject || '').replace('{address}', street) });
 
   const unitsDone = unitTracks.every((u) => u.movedIn);
   const allDone = onboardingDone && unitsDone;
@@ -196,7 +198,7 @@ export function buildProperty({ ob, card, turn, move, leasing, histFor, now = ne
     address: street,
     unitsCount: Number.isFinite(units) ? units : null,
     occupied, vacant, section8,
-    steps: steps.map(({ key, label, status, doneText, upcomingText, detail, ownerAction }) => ({ key, label, status, doneText, upcomingText, detail, ownerAction: !!ownerAction })),
+    steps: steps.map(({ key, label, status, doneText, upcomingText, detail, ownerAction, action, subject }) => ({ key, label, status, doneText, upcomingText, detail, ownerAction: !!ownerAction, action: action || null, subject: (subject || '').replace('{address}', street) })),
     asks,
     units: unitTracks.map(({ hist, ...u }) => u),
     phases: phases.map((p, i) => {
@@ -337,6 +339,8 @@ function buildUnit({ tc, turn, move, leasing, key, histFor, now, rentReady, sinc
   }
   if (movedIn) { headline = 'Occupied'; badge = 'Occupied'; }
   const ask = st && st.ask && !movedIn ? st.ask.replace('{unit}', pretty) : null;
+  const askAction = ask ? st.action || null : null;
+  const askSubject = ask && st.subject ? st.subject.replace('{unit}', pretty) : '';
   if (ask) badge = 'Needs you';
 
   const stats = listed && !approved && !movedIn ? [
@@ -345,7 +349,7 @@ function buildUnit({ tc, turn, move, leasing, key, histFor, now, rentReady, sinc
   ].filter(Boolean) : [];
 
   return {
-    name: pretty, steps, headline, badge, ask, started, movedIn, stats, hasTurn: steps.some((s) => s.phase === 'Turn'),
+    name: pretty, steps, headline, badge, ask, askAction, askSubject, started, movedIn, stats, hasTurn: steps.some((s) => s.phase === 'Turn'),
     phase: curStep ? curStep.phase : 'Leasing', hist,
   };
 }

@@ -64,7 +64,7 @@ export default {
       const snap = await env.TRACKER.get(`tok:${m[1]}`, 'json');
       if (!snap) return html(renderMessage('Link not found', 'This tracker link is not active. Please contact your Landmark owner relations manager, or call ' + env.OFFICE_PHONE + '.'), 404);
       if (snap.closed) return html(renderMessage('You are all set', 'Your onboarding is complete and this tracker has wrapped up. Your owner portal has everything going forward. Questions? Call ' + env.OFFICE_PHONE + '.'));
-      return html(renderTracker(snap, { phone: env.OFFICE_PHONE, updatedAt: snap.updatedAt }));
+      return html(renderTracker(snap, { phone: env.OFFICE_PHONE, updatedAt: snap.updatedAt, portalUrl: env.OWNER_PORTAL_URL || 'https://www.appfolio.com/login-owner' }));
     }
 
     // Leasing Pipeline push from the sheet's Apps Script (owner-safe columns only)
