@@ -90,7 +90,8 @@ export function buildProperty({ ob, card, turn, move, leasing, histFor, now = ne
   });
   steps.push({
     key: 'reserves', label: 'Property reserve received', ownerAction: true,
-    done: isYes(reservesVal) || reservesTask === true || (!toText(reservesVal) && late),
+    // The Pending Reserves stage means they haven't arrived, even if a task was ticked early.
+    done: isYes(reservesVal) || (n(stage) !== 'pending reserves' && !isNo(reservesVal) && (reservesTask === true || (!toText(reservesVal) && late))),
     doneText: 'Received, thank you',
     upcomingText: 'Kept on hand for small repairs',
     detail: 'Please fund your property reserve through your owner portal. It lets us handle small repairs without waiting.',
@@ -100,7 +101,7 @@ export function buildProperty({ ob, card, turn, move, leasing, histFor, now = ne
   });
   steps.push({
     key: 'coi', label: 'Insurance certificate received', ownerAction: true,
-    done: isYes(coiVal) || !!coiDate || (!toText(coiVal) && late),
+    done: isYes(coiVal) || !!coiDate || (n(stage) !== 'pending coi' && !toText(coiVal) && late),
     doneText: coiDate ? `Received ${fmt(coiDate)}` : 'Landmark is listed on your policy',
     upcomingText: 'Landmark added to your policy',
     detail: 'Ask your insurance agent for a certificate that lists Landmark as additionally insured, then send it to us.',
