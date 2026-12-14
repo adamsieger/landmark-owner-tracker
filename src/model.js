@@ -45,8 +45,11 @@ export function buildProperty({ ob, card, turn, move, leasing, histFor, now = ne
   const past = (name) => si >= 0 && si > obIndex(name);
 
   // Identity (owner-safe)
-  const ownerName = ob.text(card, 'Owner Contact Name') || ob.text(card, 'Legal Owner Name') || toText(card.ownerName);
-  const ownerFirst = (ownerName.split(/[\s,]+/)[0] || '').replace(/[^A-Za-z'-]/g, '');
+  const contact = ob.raw(card, 'Owner Contact Info');
+  const contactName = toText(contact && typeof contact === 'object' ? (contact.firstName ? `${contact.firstName} ${contact.lastName || ''}` : (contact.name || contact.fullName || contact.displayName)) : contact);
+  const ownerName = ob.text(card, 'Owner Contact Name') || contactName || ob.text(card, 'Legal Owner Name') || toText(card.ownerName);
+  const looksLikeCompany = /\b(llc|inc|corp|trust|group|properties|holdings|partners|lp|ltd)\b|\d/i.test(ownerName);
+  const ownerFirst = looksLikeCompany ? '' : (ownerName.replace(/^owner:\s*/i, '').split(/[\s,]+/)[0] || '').replace(/[^A-Za-z'-]/g, '');
   const propAddr = ob.text(card, 'Property Address') || cardTitle(card);
   let street = propAddr.split(',')[0].trim();
   const unitLabel = ob.text(card, 'Unit Label');
