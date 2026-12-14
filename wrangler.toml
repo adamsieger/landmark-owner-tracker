@@ -12,10 +12,10 @@ directory = "./public"
 crons = ["*/15 * * * *"]
 
 # Storage for tracker links and status snapshots.
-# Create a KV namespace named "owner-tracker" in Cloudflare and paste its ID here.
+# KV namespace "owner-tracker"
 [[kv_namespaces]]
 binding = "TRACKER"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "8d1fc112cfee4a4f96854f16c676c79b"
 
 [vars]
 ONBOARDING_BOARD = "vPDTtqzWcR28j6SsT"
