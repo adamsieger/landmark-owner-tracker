@@ -51,5 +51,7 @@ export async function searchTasks(env, boardId) {
 }
 
 export async function updateCard(env, boardId, cardId, fields) {
-  return aptly(env, `/api/board/${boardId}/update`, { method: 'POST', body: { _id: cardId, ...fields } });
+  // POST /api/board/{boardId} with an existing _id updates that card; omitted fields stay unchanged.
+  if (!cardId) throw new Error('updateCard needs a card id');
+  return aptly(env, `/api/board/${boardId}`, { method: 'POST', body: { _id: cardId, ...fields } });
 }

@@ -149,14 +149,16 @@ export function buildProperty({ ob, card, turn, move, histFor, now = new Date() 
   const mgmtStart = ob.date(card, 'Management Start Date') || pmaDate;
   const unitTracks = [];
   if (vacant && key) {
-    const turns = turn ? turn.cards.filter((c) => addressKey(cardTitle(c) || turn.text(c, 'Unit')) === key) : [];
+    const turns = turn ? turn.cards.filter((c) => addressKey(cardTitle(c) || turn.text(c, 'Unit')) === key && !/cancel/i.test(turn.stage(c))) : [];
     const recent = turns.filter((c) => {
       const created = new Date(c.createdAt || c.created || 0);
       return !mgmtStart || isNaN(created) || created >= new Date(mgmtStart.getTime() - 21 * 864e5);
     });
-    for (const tc of recent) unitTracks.push(buildUnit({ tc, turn, move, key, histFor, now, rentReady }));
+    const since = mgmtStart ? new Date(mgmtStart.getTime() - 21 * 864e5) : null;
+    const single = !(units > 1);
+    for (const tc of recent) unitTracks.push(buildUnit({ tc, turn, move, key, histFor, now, rentReady, since, single }));
     if (!unitTracks.length) {
-      unitTracks.push(buildUnit({ tc: null, turn, move, key, histFor, now, rentReady, label: vacantUnitsText, walkDone: steps.find((s) => s.key === 'walkthrough').done }));
+      unitTracks.push(buildUnit({ tc: null, turn, move, key, histFor, now, rentReady, since, single, label: vacantUnitsText, walkDone: steps.find((s) => s.key === 'walkthrough').done }));
     }
   }
   for (const u of unitTracks) if (u.ask) asks.push(u.ask);
@@ -206,10 +208,22 @@ export function buildProperty({ ob, card, turn, move, histFor, now = new Date() 
   };
 }
 
-function buildUnit({ tc, turn, move, key, histFor, now, rentReady, label, walkDone }) {
-  const unitName = tc ? (cardTitle(tc).split(' - ')[1] || turn.text(tc, 'Unit') || 'Your unit').trim() : (label && !/^(all|yes|\d+)$/i.test(label) ? label : 'Your vacant unit');
-  const pretty = /^unit\b/i.test(unitName) || /your/i.test(unitName) ? unitName : `Unit ${unitName}`;
-  const hist = tc ? histFor(cardId(tc)) : {};
+function unitNameFrom(title, single) {
+  const after = (title.split(' - ').slice(1).join(' - ') || '').trim();
+  const uk = unitKey(title);
+  if (after && !addressKey(after) && after.length <= 12) return /^unit\b/i.test(after) ? after : `Unit ${after}`;
+  if (uk) return `Unit ${uk.toUpperCase()}`;
+  if (after && addressKey(after)) {
+    const m = after.match(/(?:unit|apt|#)\s*([A-Za-z0-9]+)\s*$/i);
+    if (m) return `Unit ${m[1]}`;
+  }
+  return single ? 'Your unit' : 'Vacant unit';
+}
+
+function buildUnit({ tc, turn, move, key, histFor, now, rentReady, since, single, label, walkDone }) {
+  const pretty = tc ? unitNameFrom(cardTitle(tc), single)
+    : (label && !/^(all|yes|none|n\/?a|\d+)$/i.test(label.trim()) ? (/^unit\b/i.test(label) ? label : `Unit ${label}`) : (single ? 'Your unit' : 'Vacant units'));
+  const hist = tc ? { ...turn.history(tc), ...mergeEarliest(histFor(cardId(tc)), turn.history(tc)) } : {};
   const stage = tc ? turn.stage(tc) : '';
   const st = tc ? turnState(stage) : null;
   const hasTurn = !!tc && !(rentReady && !tc);
@@ -221,16 +235,24 @@ function buildUnit({ tc, turn, move, key, histFor, now, rentReady, label, walkDo
   // Move-Ins board: a card at this address (and unit, when we can tell) means an approved applicant.
   let mv = null;
   if (move) {
-    const uk = unitKey(cardTitle(tc || {}) || pretty);
-    const cands = move.cards.filter((c) => addressKey(cardTitle(c)) === key && !/cancel/i.test(move.stage(c)));
-    mv = cands.find((c) => !uk || unitKey(cardTitle(c)) === uk) || null;
+    const uk = unitKey(cardTitle(tc || {})) || unitKey(pretty);
+    const after = tc ? new Date(tc.createdAt || 0) : since;
+    const cands = move.cards.filter((c) => {
+      if (addressKey(cardTitle(c) || move.text(c, 'Unit Address')) !== key) return false;
+      if (/cancel/i.test(move.stage(c)) || isYes(move.get(c, 'Are We Canceling the Move-in?'))) return false;
+      const created = new Date(c.createdAt || 0);
+      return !after || isNaN(after) || isNaN(created) || created >= after;
+    });
+    const sameUnit = cands.filter((c) => !uk || unitKey(cardTitle(c) || move.text(c, 'Unit Address')) === uk);
+    mv = (sameUnit.length ? sameUnit : (single ? cands : [])).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0] || null;
   }
-  const leaseSigned = mv ? (isYes(move.get(mv, 'Lease Signed')) || !!move.date(mv, 'Lease Signed Date') || /signed|funds|utilit|access|move in day|complete|done/i.test(move.stage(mv))) : false;
-  const moveInDate = (mv && (move.date(mv, 'Move In Date') || move.date(mv, 'Move-In Date'))) || moveInDateT;
-  const movedIn = !!(moveInDate && moveInDate <= now && (leaseSigned || alreadyRented));
+  const leaseSigned = mv ? (isYes(move.get(mv, 'Has the lease agreement been signed?')) || /tenant moved in/i.test(move.stage(mv))) : false;
+  const moveInDate = (mv && (move.date(mv, 'Move-in Date') || move.date(mv, 'Move in date'))) || moveInDateT;
+  const movedIn = !!(mv && /tenant moved in/i.test(move.stage(mv))) || !!(moveInDate && moveInDate <= now && (leaseSigned || alreadyRented));
   const approved = !!mv || alreadyRented || leaseSigned;
-  const listed = !!listedDate || approved;
   const rentReadyNow = rentReady || (st && st.step === 'leasing');
+  // Listed Date isn't filled on the board yet, so a rent-ready unit counts as on the market.
+  const listed = !!listedDate || approved || rentReadyNow;
 
   const steps = [];
   if (tc && !rentReady) {
@@ -240,7 +262,7 @@ function buildUnit({ tc, turn, move, key, histFor, now, rentReady, label, walkDo
     steps.push({ phase: 'Turn', label: 'Scope approved', done: scopeDone, sub: scopeDone ? (approvedAt ? `Approved ${fmt(approvedAt)}` : 'Approved') : st.text || 'We price the work needed to rent it' });
     steps.push({ phase: 'Turn', label: 'Make-ready work', done: st.step === 'leasing', sub: st.step === 'leasing' ? (readyAt ? `Rent ready ${fmt(readyAt)}` : 'Rent ready') : st.step === 'work' ? st.text : 'Repairs, paint and cleaning, with photos' });
   }
-  steps.push({ phase: 'Leasing', label: 'Listed for rent', done: listed, sub: listedDate ? `Listed ${fmt(listedDate)}` : listed ? 'Listed' : 'Live on Zillow, Apartments.com and our site' });
+  steps.push({ phase: 'Leasing', label: 'Listed for rent', done: listed, sub: listedDate ? `Listed ${fmt(listedDate)}` : listed ? 'On the market' : 'Live on Zillow, Apartments.com and our site' });
   steps.push({ phase: 'Leasing', label: 'Tenant approved', done: approved, sub: approved ? 'Applicant screened and approved' : 'Screening applicants' });
   steps.push({ phase: 'Leasing', label: 'Lease signed', done: leaseSigned || movedIn, sub: leaseSigned || movedIn ? (moveInDate ? `Move-in ${fmt(moveInDate)}` : 'Signed') : 'Move-in date set at signing' });
   steps.push({ phase: 'Leasing', label: 'Tenant moved in', done: movedIn, sub: movedIn ? 'Rent begins on your owner statement' : 'Keys handed over, rent begins' });
@@ -259,7 +281,7 @@ function buildUnit({ tc, turn, move, key, histFor, now, rentReady, label, walkDo
     badge = curStep.phase;
     headline = curStep.phase === 'Turn' ? (st && st.paused ? 'Turn paused' : st && st.ask ? 'Waiting on you' : 'Getting the unit rent ready') :
       curStep.label === 'Listed for rent' ? (rentReadyNow ? 'Getting the listing ready' : 'Getting the listing ready') :
-      curStep.label === 'Tenant approved' ? 'Listed and showing' :
+      curStep.label === 'Tenant approved' ? 'On the market' :
       curStep.label === 'Lease signed' ? 'Applicant approved, lease out for signature' : 'Move-in scheduled';
   }
   if (movedIn) { headline = 'Occupied'; badge = 'Occupied'; }
@@ -281,4 +303,10 @@ function firstAfter(hist, stages) {
     }
   }
   return best;
+}
+
+function mergeEarliest(a, b) {
+  const out = { ...(a || {}) };
+  for (const [k, v] of Object.entries(b || {})) if (!out[k] || new Date(v) < new Date(out[k])) out[k] = v;
+  return out;
 }

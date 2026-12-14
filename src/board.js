@@ -96,6 +96,22 @@ export class Board {
     return '';
   }
 
+  // Stage history from the card itself: { stageName: earliest ISO time }
+  history(card) {
+    const out = {};
+    const list = Array.isArray(card.stageHistory) ? card.stageHistory : [];
+    for (const h of list) {
+      if (!h || typeof h !== 'object') continue;
+      const rawStage = h.stage ?? h.stageId ?? h.to ?? h.toStage ?? h.value ?? h.name;
+      const at = h.date ?? h.at ?? h.createdAt ?? h.changedAt ?? h.timestamp ?? h.updatedAt;
+      const name = toText(this.stageField ? resolveOption(this.stageField, toText(rawStage) || rawStage) : rawStage);
+      const d = at ? new Date(at) : null;
+      if (!name || !d || isNaN(d)) continue;
+      if (!out[name] || d < new Date(out[name])) out[name] = d.toISOString();
+    }
+    return out;
+  }
+
   // Task state by title pattern: true (checked), false (exists, open), null (not found / tasks unavailable)
   task(card, pattern) {
     const list = this.tasks.get(cardId(card)) || [];
@@ -127,7 +143,7 @@ export function addressKey(s) {
   let j = i + 1;
   if (DIRS[words[j]]) out.push(DIRS[words[j++]]);
   if (words[j]) out.push(words[j]);
-  return out.join(' ');
+  return out.length >= 2 ? out.join(' ') : '';
 }
 
 export function unitKey(s) {

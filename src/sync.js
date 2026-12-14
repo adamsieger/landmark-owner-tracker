@@ -173,7 +173,9 @@ export async function boardDebug(env) {
       stageField: b.stageField ? { label: b.stageField.label, type: b.stageField.type } : null,
       stages,
       fields: b.schema.map((f) => ({ label: f.label, type: f.type, filledOn: filled[f.label] || 0 })),
-      sampleCardKeys: b.cards[0] ? Object.keys(b.cards[0]).slice(0, 80) : [],
+      sampleCardKeys: b.cards[0] ? Object.keys(b.cards[0]).filter((k) => !/^[A-Za-z0-9]{17}$/.test(k)) : [],
+      stageHistoryShape: (() => { const c = b.cards.find((x) => Array.isArray(x.stageHistory) && x.stageHistory.length); if (!c) return null; const h = c.stageHistory[0]; return { entries: c.stageHistory.length, keys: h && typeof h === 'object' ? Object.keys(h) : typeof h, parsed: b.history(c) }; })(),
+      assigneeShape: b.cards[0] ? (typeof b.cards[0].assignee === 'object' && b.cards[0].assignee ? Object.keys(b.cards[0].assignee) : typeof b.cards[0].assignee) : null,
       tasksLoaded: b.hasTasks,
       taskTitles: Object.entries(taskTitles).sort((a, c) => c[1] - a[1]).slice(0, 80),
     };
