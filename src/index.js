@@ -1,5 +1,5 @@
 import { runSync, boardDebug } from './sync.js';
-import { renderTracker, renderMessage, renderAdmin } from './render.js';
+import { renderTracker, renderMessage, renderAdmin, renderLogin } from './render.js';
 
 const SECURE_HEADERS = {
   'cache-control': 'no-store',
@@ -21,12 +21,23 @@ function timingSafeEqual(a, b) {
   return r === 0;
 }
 
-function adminAuthed(request, env, url) {
-  if (!env.ADMIN_KEY) return false;
-  const cookie = (request.headers.get('cookie') || '').match(/(?:^|;\s*)adm=([^;]+)/);
-  if (cookie && timingSafeEqual(decodeURIComponent(cookie[1]), env.ADMIN_KEY)) return true;
-  return timingSafeEqual(url.searchParams.get('key') || '', env.ADMIN_KEY);
+async function sha(s) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`landmark-admin:${s}`));
+  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
+
+async function adminSession(request, env, url) {
+  const key = (env.ADMIN_KEY || '').trim();
+  if (!key) return { ok: false };
+  const expected = await sha(key);
+  const cookie = (request.headers.get('cookie') || '').match(/(?:^|;\s*)adm=([a-f0-9]{64})/);
+  if (cookie && timingSafeEqual(cookie[1], expected)) return { ok: true, expected };
+  const q = (url.searchParams.get('key') || '').trim();
+  if (q && timingSafeEqual(q, key)) return { ok: true, expected, viaQuery: true };
+  return { ok: false, expected };
+}
+
+const sessionCookie = (v) => `adm=${v}; Path=/admin; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`;
 
 export default {
   async fetch(request, env, ctx) {
@@ -45,9 +56,19 @@ export default {
 
     // Admin
     if (path === '/admin' || path.startsWith('/admin/')) {
-      if (!adminAuthed(request, env, url)) return html(renderMessage('Not authorized', 'Open this page with the admin key.'), 401);
-      const cookie = `adm=${encodeURIComponent(env.ADMIN_KEY)}; Path=/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000`;
-      if (url.searchParams.has('key')) return new Response(null, { status: 303, headers: { location: url.pathname, 'set-cookie': cookie, ...SECURE_HEADERS } });
+      if (!(env.ADMIN_KEY || '').trim()) return html(renderMessage('Admin password not set', 'Add a secret named ADMIN_KEY in the Worker\'s Settings, under Variables and Secrets, then reload this page.'), 503);
+      // Sign-in form
+      if (path === '/admin/login' && request.method === 'POST') {
+        const form = await request.formData();
+        const given = String(form.get('password') || '').trim();
+        if (given && timingSafeEqual(given, env.ADMIN_KEY.trim())) {
+          return new Response(null, { status: 303, headers: { location: '/admin', 'set-cookie': sessionCookie(await sha(env.ADMIN_KEY.trim())), ...SECURE_HEADERS } });
+        }
+        return html(renderLogin('That password didn\'t match. Check for extra spaces and try again.'), 401);
+      }
+      const s = await adminSession(request, env, url);
+      if (!s.ok) return html(renderLogin(), 401);
+      if (s.viaQuery) return new Response(null, { status: 303, headers: { location: url.pathname, 'set-cookie': sessionCookie(s.expected), ...SECURE_HEADERS } });
       if (!env.PUBLIC_BASE_URL && (await env.TRACKER.get('baseUrl')) !== origin) await env.TRACKER.put('baseUrl', origin);
 
       if (path === '/admin/sync' && request.method === 'POST') {

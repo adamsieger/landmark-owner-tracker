@@ -156,3 +156,15 @@ export function renderAdmin({ index, status, base }) {
 <thead><tr style="text-align:left;background:#F4F6F9">${['Property', 'Aptly stage', 'Onboarding', 'Units', 'Needs owner', 'OR', ''].map((h) => `<th style="padding:10px 12px">${h}</th>`).join('')}</tr></thead>
 <tbody>${rows.replace(/<td>/g, '<td style="padding:10px 12px;border-top:1px solid #E3E7ED">') || '<tr><td style="padding:16px">No trackers yet. Run a sync.</td></tr>'}</tbody></table></div></div>`);
 }
+
+export function renderLogin(error = '') {
+  return page('Owner tracker admin', `<div class="wrap"><div class="logo"><img src="/logo.png" alt="Landmark Property Management"></div>
+<div class="section"><h2 style="margin:0 0 6px;font-size:20px;color:var(--navy)">Owner tracker admin</h2>
+<p style="margin:0 0 18px;font-size:15px;color:var(--muted)">Enter the admin password (the ADMIN_KEY secret in Cloudflare).</p>
+${error ? `<p style="margin:0 0 14px;color:#B42318;font-size:14px">${esc(error)}</p>` : ''}
+<form method="post" action="/admin/login" style="display:flex;flex-direction:column;gap:12px">
+<label for="pw" style="font-size:14px;font-weight:700">Password</label>
+<input id="pw" name="password" type="password" autocomplete="current-password" required style="height:46px;border:1px solid #C3CAD4;border-radius:10px;padding:0 12px;font-size:16px">
+<button style="height:46px;border:0;border-radius:10px;background:var(--blue);color:#fff;font-size:16px;font-weight:700;cursor:pointer">Sign in</button>
+</form></div></div>`);
+}
