@@ -1,4 +1,5 @@
 // HTML for the owner tracker, admin and fallback pages.
+import { OR_CONTACTS } from './model.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
@@ -74,6 +75,15 @@ h1{margin:6px 0 0;font-size:26px;line-height:1.25}
 .who p{margin:0} .who .nm{font-size:15px;font-weight:700} .who .rl{font-size:13px;color:var(--muted)}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .btn{height:44px;border-radius:10px;border:1.5px solid var(--blue);color:var(--blue);text-decoration:none;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:700}
+.btn{background:#fff;font-family:inherit;cursor:pointer}.btn.solid{background:var(--blue);color:#fff}
+dialog{border:0;border-radius:16px;padding:0;width:min(340px,calc(100vw - 32px));box-shadow:0 12px 40px rgba(14,26,43,.25)}
+dialog::backdrop{background:rgba(14,26,43,.55)}
+.dlg{padding:22px;display:flex;flex-direction:column;gap:4px}
+.dlg .dh{margin:0 0 10px;font-size:19px;color:var(--navy)}
+.dlg .dk{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.dlg .num{margin:0;font-size:28px;font-weight:700;color:var(--navy);letter-spacing:.02em}
+.dlg .dn{margin:10px 0 0;font-size:15px;color:var(--ink)}
+.dlg .btn{margin-top:12px;width:100%}
 .btns.one{grid-template-columns:1fr}
 .foot{margin-top:auto;padding:28px 24px;text-align:center}
 .foot p{margin:0;font-size:12px;color:var(--soft)} .foot .serif{font-size:12px;letter-spacing:.12em;color:var(--muted);margin-bottom:4px}
@@ -137,8 +147,19 @@ ${m.units.map((u) => {
 }).join('')}</div>`
     : '';
   const c = m.contact;
-  const contact = `<div class="contact"><div class="who"><div class="av serif">${esc((c ? c.name : 'L')[0])}</div><div><p class="nm">${esc(c ? c.name : 'Landmark Owner Relations')}</p><p class="rl">Your owner relations manager</p></div></div>
-<div class="btns${c ? '' : ' one'}"><a class="btn" href="tel:${esc(phone.replace(/[^0-9+]/g, ''))}">${PHONE}Call</a>${c ? `<a class="btn" href="mailto:${esc(c.email)}">${MAIL}Email</a>` : ''}</div></div>`;
+  // Extension is looked up at render time so a change applies without waiting for a sync.
+  const ext = c ? ((OR_CONTACTS.find((o) => o.name === c.name) || {}).ext || '') : '';
+  const digits = phone.replace(/[^0-9+]/g, '');
+  const pretty = phone.replace(/^(\d{3})-(\d{3})-(\d{4})$/, '($1) $2-$3');
+  const who = c ? c.name : 'our owner relations team';
+  const callDialog = `<dialog id="call" aria-labelledby="callh"><form method="dialog" class="dlg">
+<p id="callh" class="serif dh">Call ${esc(who)}</p>
+<p class="dk">Call our office</p><p class="num">${esc(pretty)}</p>
+${ext ? `<p class="dk">Then dial extension</p><p class="num">${esc(ext)}</p>` : `<p class="dn">Ask for ${esc(who)} when you call.</p>`}
+<a class="btn solid" href="tel:${esc(digits)}${ext ? `,${esc(ext)}` : ''}">${PHONE}Call from this phone</a>
+<button class="btn" value="close">Close</button></form></dialog>`;
+  const contact = `<div class="contact"><div class="who"><div class="av serif">${esc((c ? c.name : 'L')[0])}</div><div><p class="nm">${esc(c ? c.name : 'Landmark Owner Relations')}</p><p class="rl">Your owner relations manager${ext ? ` · Ext. ${esc(ext)}` : ''}</p></div></div>
+<div class="btns${c ? '' : ' one'}"><button type="button" class="btn" onclick="document.getElementById('call').showModal()">${PHONE}Call</button>${c ? `<a class="btn" href="mailto:${esc(c.email)}">${MAIL}Email</a>` : ''}</div></div>${callDialog}`;
   const updated = updatedAt ? new Date(updatedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) : '';
   return page('Your Landmark onboarding', `<div class="wrap">
 <div class="logo"><img src="/logo.png" alt="Landmark Property Management"></div>

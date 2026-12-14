@@ -3,9 +3,9 @@
 import { addressKey, unitKey, cardId, cardTitle, isYes, isNo, toText } from './board.js';
 
 export const OR_CONTACTS = [
-  { name: 'Jill', email: 'jill@landmarkrgc.com', match: /jill/i },
-  { name: 'Carlos', email: 'carlos@landmarkrgc.com', match: /carlos/i },
-  { name: 'Mike', email: 'mike@landmarkrgc.com', match: /\bmike\b|mikel/i },
+  { name: 'Jill', email: 'jill@landmarkrgc.com', ext: '9', match: /jill/i },
+  { name: 'Carlos', email: 'carlos@landmarkrgc.com', ext: '', match: /carlos/i },
+  { name: 'Mike', email: 'mike@landmarkrgc.com', ext: '', match: /\bmike\b|mikel/i },
 ];
 
 const OB_ORDER = [
