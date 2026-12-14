@@ -103,7 +103,7 @@ export class Board {
     for (const h of list) {
       if (!h || typeof h !== 'object') continue;
       const rawStage = h.stage ?? h.stageId ?? h.to ?? h.toStage ?? h.value ?? h.name;
-      const at = h.date ?? h.at ?? h.createdAt ?? h.changedAt ?? h.timestamp ?? h.updatedAt;
+      const at = h.stageUpdatedAt ?? h.date ?? h.at ?? h.createdAt ?? h.changedAt ?? h.timestamp ?? h.updatedAt;
       const name = toText(this.stageField ? resolveOption(this.stageField, toText(rawStage) || rawStage) : rawStage);
       const d = at ? new Date(at) : null;
       if (!name || !d || isNaN(d)) continue;
