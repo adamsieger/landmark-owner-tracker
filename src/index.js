@@ -39,8 +39,21 @@ async function adminSession(request, env, url) {
 
 const sessionCookie = (v) => `adm=${v}; Path=/admin; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`;
 
+// Accept secret names in any capitalization (e.g. Admin_Key, Aptly_Key).
+function withAliases(env) {
+  const e = Object.create(env);
+  for (const name of ['ADMIN_KEY', 'APTLY_KEY']) {
+    if (env[name] == null) {
+      const alt = Object.keys(env).find((k) => k.toUpperCase() === name);
+      if (alt) e[name] = env[alt];
+    }
+  }
+  return e;
+}
+
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, rawEnv, ctx) {
+    const env = withAliases(rawEnv);
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const origin = url.origin;
@@ -87,7 +100,7 @@ export default {
     return html(renderMessage('Not found', 'This page does not exist.'), 404);
   },
 
-  async scheduled(event, env, ctx) {
-    ctx.waitUntil(runSync(env));
+  async scheduled(event, rawEnv, ctx) {
+    ctx.waitUntil(runSync(withAliases(rawEnv)));
   },
 };
